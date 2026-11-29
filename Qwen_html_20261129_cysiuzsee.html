@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>اللص والكلاب — قلوب مطاردة</title>
+    
+    <!-- Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Amiri:ital,wght@0,400;0,700;1,400&family=Cairo:wght@300;600&display=swap" rel="stylesheet">
+    
+    <!-- Libraries -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
+    <script src="https://elevenlabs.io/elevenlabs-js-lib/dist/elevenlabs.bundle.js"></script>
+
+    <style>
+        :root {
+            --primary: #ff4d4d;
+            --dark: #0a0a0a;
+            --text: #e0e0e0;
+            --glass: rgba(255, 255, 255, 0.05);
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            background-color: var(--dark);
+            color: var(--text);
+            font-family: 'Cairo', sans-serif;
+            overflow-x: hidden;
+            height: 100vh;
+        }
+
+        /* 3D Canvas Background */
+        #canvas-container {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: -1;
+            opacity: 0.6;
+        }
+
+        /* UI Overlay */
+        .overlay {
+            position: relative;
+            z-index: 10;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            text-align: center;
+            padding: 2rem;
+            background: radial-gradient(circle at center, transparent 0%, var(--dark) 90%);
+        }
+
+        h1 {
+            font-family: 'Amiri', serif;
+            font-size: 4rem;
+            margin-bottom: 0.5rem;
+            color: var(--primary);
+            text-shadow: 0 0 20px rgba(255, 77, 77, 0.5);
+            opacity: 0; /* Animated in via GSAP */
+            transform: translateY(30px);
+        }
+
+        h2 {
+            font-family: 'Amiri', serif;
+            font-size: 2rem;
+            font-weight: 400;
+            margin-bottom: 2rem;
+            opacity: 0;
+            transform: translateY(20px);
+        }
+
+        .story-text {
+            max-width: 600px;
+            font-size: 1.2rem;
+            line-height: 1.8;
+            margin-bottom: 3rem;
+            opacity: 0;
+            transform: translateY(20px);
+            backdrop-filter: blur(5px);
+            padding: 20px;
+            border-radius: 15px;
+            background: var(--glass);
+            border: 1px solid rgba(255,255,255,0.1);
+        }
+
+        .controls {
+            display: flex;
+            gap: 20px;
+            opacity: 0;
+        }
+
+        button {
+            background: transparent;
+            border: 1px solid var(--primary);
+            color: var(--primary);
+            padding: 12px 30px;
+            font-family: 'Cairo', sans-serif;
+            font-size: 1rem;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            border-radius: 50px;
+            position: relative;
+            overflow: hidden;
+        }
+
+        button:hover {
+            background: var(--primary);
+            color: white;
+            box-shadow: 0 0 15px var(--primary);
+        }
+
+        /* Audio Visualizer Bar */
+        .audio-status {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            font-size: 0.8rem;
+            opacity: 0.7;
+        }
+        
+        .pulse {
+            width: 10px;
+            height: 10px;
+            background-color: var(--primary);
+            border-radius: 50%;
+            animation: pulse 1.5s infinite;
+        }
+
+        @keyframes pulse {
+            0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(255, 77, 77, 0.7); }
+            70% { transform: scale(1); box-shadow: 0 0 0 10px rgba(255, 77, 77, 0); }
+            100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(255, 77, 77, 0); }
+        }
+
+        /* Mobile Adjustments */
+        @media (max-width: 768px) {
+            h1 { font-size: 2.5rem; }
+            h2 { font-size: 1.5rem; }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- 3D Background -->
+    <div id="canvas-container"></div>
+
+    <!-- Main Content -->
+    <div class="overlay">
+        <h1 id="main-title">اللص والكلاب</h1>
+        <h2 id="sub-title">قلوب مطاردة</h2>
+        
+        <div class="story-text" id="narrative">
+            في هذه الرواية لا يأتي الحب زينةً للحكاية، بل هو الجرح الأول والملاذ الأخير. 
+            عاشقٌ خُذل فصار معشوقًا لا يقدر أن يصدّق، وقلوب تتقاطع في ليل لا يرحم.
+        </div>
+
+        <div class="controls">
+            <button onclick="playNarration()">🔊 استمع للقصة</button>
+            <button onclick="rotateCamera()">🔄 تدوير المشهد</button>
+        </div>
+    </div>
+
+    <div class="audio-status" id="audio-indicator" style="display:none;">
+        <div class="pulse"></div>
+        <span>جاري التحدث...</span>
+    </div>
+
+    <script>
+        // --- CONFIGURATION ---
+        // ⚠️ REPLACE THIS WITH YOUR ACTUAL ELEVENLABS API KEY
+        const ELEVENLABS_API_KEY = 'YOUR_ELEVENLABS_API_KEY'; 
+        
+        // Voice ID for a deep, storytelling Arabic voice (Example: Rachel or similar)
+        // You may need to fetch voices first, but here is a common default structure
+        const VOICE_ID = '21m00Tcm4TlvDq8ikWAM'; 
+
+        // --- THREE.JS SETUP (The Hearts) ---
+        const scene = new THREE.Scene();
+        // Fog for depth
+        scene.fog = new THREE.FogExp2(0x0a0a0a, 0.02);
+
+        const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+        camera.position.z = 5;
+
+        const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        document.getElementById('canvas-container').appendChild(renderer.domElement);
+
+        // Create Heart Shape
+        const x = 0, y = 0;
+        const heartShape = new THREE.Shape();
+        heartShape.moveTo(x + 5, y + 5);
+        heartShape.bezierCurveTo(x + 5, y + 5, x + 4, y, x, y);
+        heartShape.bezierCurveTo(x - 6, y, x - 6, y + 7, x - 6, y + 7);
+        heartShape.bezierCurveTo(x - 6, y + 11, x - 3, y + 15.4, x + 5, y + 19);
+        heartShape.bezierCurveTo(x + 12, y + 15.4, x + 16, y + 11, x + 16, y + 7);
+        heartShape.bezierCurveTo(x + 16, y + 7, x + 16, y, x + 10, y);
+        heartShape.bezierCurveTo(x + 7, y, x + 5, y + 5, x + 5, y + 5);
+
+        const geometry = new THREE.ExtrudeGeometry(heartShape, {
+            depth: 2,
+            bevelEnabled: true,
+            bevelSegments: 2,
+            steps: 2,
+            bevelSize: 1,
+            bevelThickness: 1
+        });
+
+        // Center the geometry
+        geometry.center();
+
+        // Material
+        const material = new THREE.MeshPhongMaterial({ 
+            color: 0xff4d4d, 
+            shininess: 100,
+            specular: 0xffffff,
+            transparent: true,
+            opacity: 0.8
+        });
+
+        // Create multiple hearts
+        const hearts = [];
+        for(let i=0; i<15; i++) {
+            const mesh = new THREE.Mesh(geometry, material);
+            
+            // Random positions
+            mesh.position.x = (Math.random() - 0.5) * 15;
+            mesh.position.y = (Math.random() - 0.5) * 15;
+            mesh.position.z = (Math.random() - 0.5) * 10 - 5;
+            
+            // Random rotation
+            mesh.rotation.x = Math.random() * Math.PI;
+            mesh.rotation.y = Math.random() * Math.PI;
+
+            // Random scale
+            const scale = Math.random() * 0.05 + 0.02;
+            mesh.scale.set(scale, scale, scale);
+
+            scene.add(mesh);
+            hearts.push({
+                mesh: mesh,
+                speed: Math.random() * 0.02 + 0.005,
+                rotSpeed: Math.random() * 0.01
+            });
+        }
+
+        // Lights
+        const ambientLight = new THREE.AmbientLight(0x404040);
+        scene.add(ambientLight);
+        const pointLight = new THREE.PointLight(0xff4d4d, 1, 100);
+        pointLight.position.set(10, 10, 10);
+        scene.add(pointLight);
+
+        // Animation Loop
+        function animate() {
+            requestAnimationFrame(animate);
+
+            hearts.forEach(h => {
+                h.mesh.rotation.y += h.rotSpeed;
+                h.mesh.rotation.x += h.rotSpeed * 0.5;
+                
+                // Floating effect
+                h.mesh.position.y += Math.sin(Date.now() * 0.001 + h.mesh.position.x) * 0.01;
+            });
+
+            renderer.render(scene, camera);
+        }
+        animate();
+
+        // Handle Resize
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        // --- GSAP ANIMATIONS ---
+        window.onload = () => {
+            const tl = gsap.timeline();
+            
+            tl.to("#main-title", { opacity: 1, y: 0, duration: 1.5, ease: "power3.out" })
+              .to("#sub-title", { opacity: 1, y: 0, duration: 1.5, ease: "power3.out" }, "-=1")
+              .to(".story-text", { opacity: 1, y: 0, duration: 1.5, ease: "power3.out" }, "-=1")
+              .to(".controls", { opacity: 1, duration: 1 }, "-=0.5");
+        };
+
+        function rotateCamera() {
+            gsap.to(camera.position, {
+                x: 5,
+                duration: 2,
+                yoyo: true,
+                repeat: 1,
+                ease: "power2.inOut"
+            });
+        }
+
+        // --- ELEVENLABS INTEGRATION ---
+        async function playNarration() {
+            if (ELEVENLABS_API_KEY === 'YOUR_ELEVENLABS_API_KEY') {
+                alert("Please insert your ElevenLabs API Key in the code.");
+                return;
+            }
+
+            const text = document.getElementById('narrative').innerText;
+            const indicator = document.getElementById('audio-indicator');
+            
+            try {
+                indicator.style.display = 'flex';
+                
+                // Initialize ElevenLabs Client
+                const client = new ElevenLabsClient({ apiKey: ELEVENLABS_API_KEY });
+
+                // Stream audio
+                const audioStream = await client.textToSpeech.convertAsStream(VOICE_ID, {
+                    text: text,
+                    model_id: "eleven_multilingual_v2", // Supports Arabic
+                    output_format: "mp3_44100_128",
+                });
+
+                // Play the stream
+                const audioContext = new AudioContext();
+                const source = audioContext.createMediaStreamSource(audioStream);
+                source.connect(audioContext.destination);
+
+                // Hide indicator when done (approximate logic for stream)
+                source.onended = () => {
+                    indicator.style.display = 'none';
+                };
+
+            } catch (error) {
+                console.error("Error playing audio:", error);
+                indicator.style.display = 'none';
+                alert("Error connecting to ElevenLabs. Check console.");
+            }
+        }
+    </script>
+</body>
+</html>
